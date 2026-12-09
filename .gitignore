@@ -1,0 +1,46 @@
+# ---- PyCharm / JetBrains ----
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+ENV/
+
+# Packaging / build
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Tests / couverture
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ---- Données / sorties locales ----
+*.log
+*.csv
+*.sqlite
+*.db
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
