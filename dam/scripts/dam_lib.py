@@ -1,4 +1,5 @@
 import subprocess
+import threading
 import time
 
 from pymodbus.client import ModbusTcpClient
@@ -16,6 +17,7 @@ class DamClient:
     def __init__(self, host=HOST, port=PORT, slave=SLAVE):
         self.slave = slave
         self._client = ModbusTcpClient(host, port=port)
+        self._lock = threading.Lock()
 
     def connect(self):
         return self._client.connect()
@@ -34,16 +36,17 @@ class DamClient:
     def _call(self, method_name, **fixed):
         method = getattr(self._client, method_name)
         last_exc = None
-        for kwarg in _SLAVE_KWARGS:
+        with self._lock:
+            for kwarg in _SLAVE_KWARGS:
+                try:
+                    return method(**fixed, **{kwarg: self.slave})
+                except TypeError as exc:
+                    last_exc = exc
+                    continue
             try:
-                return method(**fixed, **{kwarg: self.slave})
-            except TypeError as exc:
-                last_exc = exc
-                continue
-        try:
-            return method(**fixed)
-        except TypeError:
-            raise last_exc
+                return method(**fixed)
+            except TypeError:
+                raise last_exc
 
     def read_regs(self, start=0, count=9):
         r = self._call("read_holding_registers", address=start, count=count)

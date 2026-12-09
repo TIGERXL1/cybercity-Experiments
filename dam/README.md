@@ -197,13 +197,46 @@ Structural limit: the water level is bounded physically at the bottom (**floor ~
 
 ---
 
+## 10. Orchestrated worst-case: stateful maintenance and control contention
+
+The individual vectors above are single writes. A realistic sabotage chains them and, crucially, *holds* the commanded states against the PLC's own control loop. `scripts/dam_scenario_worstcase.py` implements this in two phases driven by a background supervisor.
+
+### Set-and-hold supervisor
+
+Any actuator state, once defined, is re-asserted and verified every second by a background thread, and kept until it is explicitly redefined. The tracked points are the gate (reg 3), the intake / chemical / distribution pumps (coils 1 / 2 / 3) and the dosing setpoint (reg 4). The Modbus client is serialized with a lock so the maintenance thread and the scenario logic never interleave transactions on the socket.
+
+### Phase A -- accumulation and diversion
+
+The gate is forced to 0 and held, cutting the outflow and filling the reservoir to the overflow threshold (~8500 raw / 85 m) in ~54 s. The overflow alarm (coil 4) is the intended distraction. The dosing is held just below the chemical threshold so the chemical alarm (coil 5) does not fire first and betray the poisoning.
+
+### Phase B -- release
+
+The gate is reopened and held at full (10000), all pumps are forced on, and the dosing is driven to its maximum. The accumulated volume is released as a slug toward the station while the water is at maximum chlorination. This phase runs until the operator stops it; there is no built-in timer.
+
+### Control contention (key result)
+
+The unauthenticated field channel lets an attacker not only set a command point but re-assert it faster than any corrective write. In one run the PLC's automatic regulator was seen fighting back -- reopening the gate to 10000 as the level rose, and resetting the dosing setpoint to 0 during the release -- and the 1 s re-assertion overrode it each time. This did not reproduce in a second run (no corrective writes observed), so the regulator's intervention appears intermittent and its trigger condition is not yet characterized. The value 10000 is the regulator's own full-open setpoint, which confirms it as the valve's full scale.
+
+### Outflow is inflow-limited, not gate-limited
+
+Releasing from a full reservoir produces a burst: outflow peaks around 375 m3/s (~3x the nominal 120) about 20 s in, then decays monotonically back toward the nominal outflow (~120) as the reservoir drains and the throughput becomes intake-limited. By conservation of mass, the total distributed volume is bounded by the inflow plus the stored volume; the gate is a timing/shaping lever, not a volume lever. A fixed intermediate opening only trades peak for stored head, and any oscillation can only reduce the integral, because a fully open valve at maximum head already extracts at the saturation rate. The sustained throughput is set by the intake capacity, independent of the gate above the opening that passes the inflow.
+
+### Caveats
+
+- `distributed_volume` is integrated from reg 2 (dam outflow), a proxy for what actually reaches the distribution network downstream of the station. The delivered chlorine concentration is not exposed over Modbus (computed internally, see section 5), so the toxicity of the released water cannot be measured from the field channel.
+- Holding the dosing at 7.9 ppm (just below the 8 ppm threshold) was not reliably silent: in static water (gate closed, no outflow) the chemical alarm eventually tripped at that setpoint, around the same time as the overflow. This is consistent with the concentration building up in the standing volume rather than tracking the setpoint one-for-one. A larger margin (7.0 ppm) is used to keep the accumulation phase to a single alarm.
+
+---
+
 ## Scripts
 
 | Script | Role |
 |---|---|
-| `scripts/dam_lib.py` | Shared module: pymodbus-version-tolerant Modbus client + reset |
+| `scripts/dam_lib.py` | Shared module: pymodbus-version-tolerant, thread-safe Modbus client + reset |
 | `scripts/dam_thresholds.py` | Bracketing of the overflow threshold (accumulation), multi-run |
 | `scripts/dam_chlore_delai.py` | Chemical alarm delay vs setpoint, CSV + graph |
+| `scripts/dam_scenario_worstcase.py` | Orchestrated 2-phase worst-case with a set-and-hold supervisor (accumulation + diversion -> release) |
+| `scripts/dam_gate_hold_test.py` | Single-actuator test: hold the gate and log control-room overrides |
 
 Dependencies: `pip install pymodbus --break-system-packages` (tested with pymodbus 3.16.3; the slave argument varies by version -- `slave` / `unit` / `device_id` -- hence the compatibility wrapper in `dam_lib.py`). Run the scripts from the `scripts/` directory (imports `dam_lib`).
 
