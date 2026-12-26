@@ -36,7 +36,7 @@ curl -X POST http://localhost:8000/api/reset
 | Scenario | Theme | Protocol | Status |
 |---|---|---|---|
 | [Dam (HydraGuard)](dam/README.md) | Dam + water treatment | Modbus/TCP (5020) | Complete (Modbus access) |
-| _(upcoming)_ | — | — | — |
+| [Redwater (Compressor Station)](pipeline/README.md) | Natural-gas pipeline compressor | Modbus/TCP (5023) | Complete (Modbus access) |
 
 ## Common method
 
